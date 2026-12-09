@@ -6,6 +6,7 @@ const legendItems = [
   ['receiving', 'Transfer or read'],
   ['arrival', 'Whole article'],
   ['exposure', 'In view'],
+  ['dwell', 'Full read unlocked'],
   ['visit', 'Opened reading'],
   ['headers', 'Headers'],
   ['terminal', 'Body ended'],

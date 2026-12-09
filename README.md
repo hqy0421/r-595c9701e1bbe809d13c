@@ -1,6 +1,6 @@
 # StreamFirst
 
-StreamFirst runs a loopback dispatch desk for two sample field editions. A local HTTP server sends HTML over several writes. The browser reads the real response stream, inserts complete articles as they form and enables reading when the article enters the viewport. The desk records receive ranges, article arrival, viewport intersection, Resource Timing and actual reading requests.
+StreamFirst runs a loopback dispatch desk for two sample field editions. A local HTTP server sends HTML over several writes. The browser reads the real response stream, inserts complete articles as they form, and unlocks a column's full read only after that column's current draft has remained continuously visible in the reading window for a short preview dwell. The desk records receive ranges, article arrival, viewport intersection, dwell completion, Resource Timing and actual reading requests.
 
 ## Windows setup
 
@@ -11,9 +11,15 @@ npm ci
 npm start
 ```
 
-Open http://127.0.0.1:4077 in Chrome or Edge. Choose **Tidal crossing** and **Narrow crossing**, then select **Receive edition**. Open the first visible column as later bytes arrive. Use **Reveal column** for an article below the reading window. When all required columns have entered the window and the dispatch is sealed, **Read collected edition** opens the materialized volume. **Short dispatch** leaves a required column available as a digest. **Interrupted crossing** closes the response partway through a card and shows the remaining columns as digests.
+Open http://127.0.0.1:4077 in Chrome or Edge. Choose **Tidal crossing** and **Narrow crossing**, then select **Receive edition**. The first column previews as it arrives; keep it in the reading window for about a second and its **Read column** control enables on its own. Use **Reveal column** for an article below the reading window — scrolling a column away before the threshold discards its partial dwell, and opening the Pocket digest pauses the same clock. When all required columns have entered the window and the dispatch is sealed, **Read collected edition** opens the materialized volume. **Short dispatch** leaves a required column available as a digest. **Interrupted crossing** closes the response partway through a card and shows the remaining columns as digests.
 
 Expand **Delivery measurements** to see milestones, the browser timeline and sender byte accounting. **Save delivery receipt** downloads JSON for the run. To compare, receive the same edition in two profiles, then choose **Compare two deliveries**. Use **Reading history** to review or clear visits for the selected edition.
+
+### Preview dwell gate
+
+A column does not unlock **Read column** on the first IntersectionObserver hit. Its current draft must stay continuously inside the reading window for `READ_DWELL_MS` (1200 ms, defined in `observe/dwell.js`). The row shows **Previewing · keep in view** with the button disabled while the spell runs; when the deadline is reached a timer re-renders the row, so the unlock happens without another scroll or input event.
+
+The spell restarts from zero whenever the column leaves the window or a reader surface (the Pocket digest or the full reader dialog) covers it and it is exposed again. Qualification is bound to the exact delivered draft token (`reading/book.js#draftToken`): when the same slot switches manuscripts — for example the shared `crossing` column of **Tidal crossing** ("Crossing log") and **Ridge traverse** ("Saddle crossing") — time earned by draft A never counts toward draft B, and a fresh dispatch builds a fresh tracker. Once a draft has qualified, the full-read credit stays with that draft even if the reader scrolls away. The dwell completion appears as the **Dwell ready** milestone column and the amber `dwell` point on the browser waterfall.
 
 ```powershell
 npm test

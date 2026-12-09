@@ -1,10 +1,23 @@
 export function columnAccess(book, id) {
   const column = book.column(id);
-  if (column.firstVisible !== null) {
+  if (column.dwellReady) {
     return {
       tier: 'full',
       label: 'Read column',
-      reason: 'The delivered column entered the reading window',
+      reason: 'The current draft stayed continuously in the reading window long enough to read',
+      enabled: true,
+      action: 'open',
+      dwell: 'ready',
+    };
+  }
+  if (column.receipt && column.visible) {
+    return {
+      tier: null,
+      label: 'Reading preview…',
+      reason: 'Keep this column continuously visible; the full read unlocks after the preview dwells',
+      enabled: false,
+      action: 'wait',
+      dwell: 'pending',
     };
   }
   if (column.receipt) {
@@ -12,6 +25,9 @@ export function columnAccess(book, id) {
       tier: null,
       label: 'Reveal column',
       reason: 'Scroll the delivered column into the reading window',
+      enabled: true,
+      action: 'reveal',
+      dwell: null,
     };
   }
   if (book.isTerminal()) {
@@ -19,12 +35,18 @@ export function columnAccess(book, id) {
       tier: 'digest',
       label: 'Read digest',
       reason: 'Dispatch closed before this column arrived',
+      enabled: true,
+      action: 'open',
+      dwell: null,
     };
   }
   return {
     tier: null,
     label: 'In transit',
     reason: 'Waiting for a complete column',
+    enabled: false,
+    action: 'wait',
+    dwell: null,
   };
 }
 
@@ -62,12 +84,16 @@ export function accessCounts(book) {
     full: 0,
     digest: 0,
     waiting: 0,
+    previewing: 0,
     arrived: 0,
     onscreen: 0,
     total: book.columns.size,
   };
   for (const column of book.columns.values()) {
     const access = columnAccess(book, column.id);
+    if (access.dwell === 'pending') {
+      counts.previewing++;
+    }
     counts[access.tier ?? 'waiting']++;
     counts.arrived += Number(Boolean(column.receipt));
     counts.onscreen += Number(column.visible);

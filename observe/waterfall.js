@@ -76,6 +76,13 @@ function columnLanes(snapshot, edition, horizon) {
   for (const [id, from] of openings) {
     addInterval(lanes.get(id), 'exposure', from, horizon, 'Still in reading window');
   }
+  for (const record of snapshot.dwells ?? []) {
+    const row = lanes.get(record.column);
+    if (row) {
+      addPoint(row, 'dwell', record.at, 'Full read unlocked',
+        Number.isFinite(record.duration) ? record.duration + ' ms continuous preview' : '');
+    }
+  }
   const collected = lane('volume', 'Collected edition');
   for (const action of snapshot.actions) {
     const row = action.tier === 'volume' ? collected : lanes.get(action.column);
@@ -103,6 +110,7 @@ export function browserWaterfall(snapshot, edition, horizon = snapshot.elapsed) 
     horizon,
     snapshot.resource?.responseEnd ?? 0,
     snapshot.exposures.at(-1)?.at ?? 0,
+    snapshot.dwells?.at(-1)?.at ?? 0,
     snapshot.actions.at(-1)?.at ?? 0,
   );
   const rows = [

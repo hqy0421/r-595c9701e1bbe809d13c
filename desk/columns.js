@@ -3,6 +3,12 @@ import { chooseReading } from '../reading/navigation.js';
 import { byId, el, button, setButton } from './elements.js';
 
 function stateLabel(column, access) {
+  if (access.dwell === 'ready') {
+    return 'Ready for full read';
+  }
+  if (access.dwell === 'pending') {
+    return 'Previewing · keep in view';
+  }
   if (column.visible) {
     return 'In window';
   }
@@ -43,10 +49,13 @@ export class ColumnIndex {
       label.append(el('b', column.title), state);
       const open = button('Read column', () => {
         const access = columnAccess(book, column.id);
-        if (access.tier) {
-          this.read({ kind: 'column', column: column.id });
-        } else if (column.receipt) {
+        if (!access.enabled) {
+          return;
+        }
+        if (access.action === 'reveal') {
           this.reveal(column.id);
+        } else if (access.tier) {
+          this.read({ kind: 'column', column: column.id });
         }
       });
       open.dataset.action = 'open';
@@ -66,15 +75,17 @@ export class ColumnIndex {
       book.phase,
       counts.arrived + '/' + counts.total + ' received',
       counts.full + ' ready',
+      counts.previewing + ' previewing',
       counts.digest + ' digest only',
     ].join(' · ');
     for (const column of book.columns.values()) {
       const row = this.rows.get(column.id);
       const access = columnAccess(book, column.id);
       row.row.dataset.tier = access.tier ?? 'waiting';
+      row.row.dataset.dwell = access.dwell ?? 'none';
       row.state.textContent = stateLabel(column, access);
       row.open.textContent = access.label;
-      setButton(row.open, Boolean(access.tier || column.receipt), access.reason);
+      setButton(row.open, access.enabled, access.reason);
     }
     const next = chooseReading(book, history, { kind: 'continue' });
     setButton(this.next, Boolean(next.route), next.reason);

@@ -26,10 +26,11 @@ function columnsTable(snapshot, edition) {
     column.lastRead === null ? '—' : column.lastRead + 1,
     duration(column.arrived),
     duration(column.seen),
+    duration(column.dwell),
     duration(column.presentationLag),
     column.lastTier ?? '—',
   ]);
-  return table(['Column', 'First read', 'Last read', 'Received', 'Seen', 'Gap', 'Visited'], rows,
+  return table(['Column', 'First read', 'Last read', 'Received', 'Seen', 'Dwell ready', 'View gap', 'Visited'], rows,
     'Milestones from the browser request');
 }
 

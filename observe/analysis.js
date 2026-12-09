@@ -79,6 +79,7 @@ export function columnMilestones(snapshot, catalogue) {
       lastRead: null,
       arrived: null,
       seen: null,
+      dwell: null,
       visits: 0,
       firstVisit: null,
       lastTier: null,
@@ -102,6 +103,12 @@ export function columnMilestones(snapshot, catalogue) {
       row.seen = exposure.at;
     }
   }
+  for (const record of snapshot.dwells ?? []) {
+    const row = byId.get(record.column);
+    if (row && row.dwell === null) {
+      row.dwell = record.at;
+    }
+  }
   for (const action of snapshot.actions) {
     const row = byId.get(action.column);
     if (row) {
@@ -114,6 +121,9 @@ export function columnMilestones(snapshot, catalogue) {
     ...row,
     presentationLag: row.seen !== null && row.arrived !== null
       ? row.seen - row.arrived
+      : null,
+    dwellLag: row.dwell !== null && row.seen !== null
+      ? row.dwell - row.seen
       : null,
   }));
 }

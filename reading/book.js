@@ -1,5 +1,19 @@
 const terminal = new Set(['sealed', 'partial', 'failed', 'cancelled']);
 
+// Identity of the exact manuscript rendered in a column slot. The dwell gate
+// is bound to this token so replacing draft A with draft B at the same
+// position cannot reuse A's viewing time.
+export function draftToken(frame) {
+  return [
+    frame.edition ?? 'local',
+    frame.kind,
+    frame.column ?? 'slot',
+    frame.ordinal ?? 0,
+    frame.start ?? 0,
+    frame.end ?? 0,
+  ].join(':');
+}
+
 function newColumn(card, position) {
   return {
     ...card,
@@ -8,6 +22,9 @@ function newColumn(card, position) {
     visible: false,
     firstVisible: null,
     lastTransition: null,
+    draft: null,
+    dwellReady: false,
+    dwellAt: null,
   };
 }
 
@@ -59,8 +76,23 @@ export class DispatchBook {
         end: frame.end,
         at,
       };
+      column.draft = draftToken(frame);
     }
     this.change++;
+  }
+
+  // Mark the column's current draft as having earned the continuous-preview
+  // dwell. Called by the dwell timer when the threshold is reached while the
+  // draft is still presented. Idempotent so timer and clock paths cannot race.
+  qualifyColumn(id, at) {
+    const column = this.column(id);
+    if (column.dwellReady) {
+      return false;
+    }
+    column.dwellReady = true;
+    column.dwellAt = at;
+    this.change++;
+    return true;
   }
 
   expose(id, visible, at) {

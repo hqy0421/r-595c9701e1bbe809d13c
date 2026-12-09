@@ -35,7 +35,10 @@ class DispatchDesk {
       read: intent => this.open(intent).catch(failMessage),
       reveal: id => this.window.reveal(id),
     });
-    this.dialog = new ReaderDialog(() => this.navigation.close());
+    this.dialog = new ReaderDialog(() => {
+      this.navigation.close();
+      this.session?.setOverlay?.(false);
+    });
     this.historyPanel = new HistoryPanel(this.history, () => this.forget());
     this.inspection = new InspectionPanel(() => this.schedule());
     this.controls = byId('controls');
@@ -175,6 +178,7 @@ class DispatchDesk {
     if (result.content) {
       session.trace.visit(result.route);
       this.dialog.show(result.content);
+      session.setOverlay(true);
     } else {
       byId('status').textContent = result.reason;
     }

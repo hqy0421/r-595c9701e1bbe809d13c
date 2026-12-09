@@ -124,9 +124,12 @@ dialog header { align-items: center; justify-content: space-between; }
 .receiving { background-color: #22727f; }
 .arrival { background-color: #514790; }
 .exposure { background-color: #4a7b55; }
+.dwell { background-color: #b06a2c; }
 .visit { background-color: #a44337; }
 .headers { background-color: #315d85; }
 .terminal { background-color: #233933; }
+.index-row[data-dwell="pending"] .index-label span { color: #8a5a1f; }
+.index-row[data-dwell="ready"] .index-label span { color: #146754; font-weight: 600; }
 @media (max-width: 720px) {
   main { padding: .7rem 1rem 2rem; }
   .spread { grid-template-columns: 1fr; gap: 1rem; }

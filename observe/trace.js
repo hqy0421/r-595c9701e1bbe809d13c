@@ -11,6 +11,7 @@ export class DeliveryTrace {
     this.reads = [];
     this.frames = [];
     this.exposures = [];
+    this.dwells = [];
     this.actions = [];
     this.bytes = 0;
     this.outcome = null;
@@ -63,6 +64,14 @@ export class DeliveryTrace {
     });
   }
 
+  dwell(column, duration) {
+    this.dwells.push({
+      column,
+      at: this.elapsed(),
+      duration: Number.isFinite(duration) ? duration : null,
+    });
+  }
+
   visit(route) {
     this.actions.push({
       edition: route.edition,
@@ -106,6 +115,7 @@ export class DeliveryTrace {
       reads: duplicate(this.reads),
       frames: duplicate(this.frames),
       exposures: duplicate(this.exposures),
+      dwells: duplicate(this.dwells),
       actions: duplicate(this.actions),
       resource: this.resource && { ...this.resource },
       server: this.server,

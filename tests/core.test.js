@@ -9,6 +9,7 @@ import { DispatchBook } from '../reading/book.js';
 import { chooseReading, ReaderNavigation } from '../reading/navigation.js';
 import { columnAccess, volumeAccess } from '../reading/access.js';
 import { ReadingHistory } from '../reading/history.js';
+import { DwellTracker, READ_DWELL_MS } from '../observe/dwell.js';
 import { DeliveryTrace } from '../observe/trace.js';
 import { deliverySummary, matchWrites } from '../observe/analysis.js';
 import { browserWaterfall, auditIntervals } from '../observe/waterfall.js';
@@ -79,17 +80,110 @@ function arrive(book, column) {
   book.arrive({ kind: 'column', column, ordinal: 1, start: 100, end: 200 }, 5);
 }
 
-test('received, seen, fallback and collected are distinct eligibility stages', () => {
+test('received, previewing, dwell-ready, fallback and collected are distinct eligibility stages', () => {
   const book = prepareBook();
   arrive(book, 'crossing');
-  assert.equal(columnAccess(book, 'crossing').tier, null);
+  let access = columnAccess(book, 'crossing');
+  assert.equal(access.tier, null);
+  assert.equal(access.action, 'reveal');
+  assert.equal(access.enabled, true);
+
+  // A first intersection starts the preview spell but does not unlock full.
   book.expose('crossing', true, 20);
+  access = columnAccess(book, 'crossing');
+  assert.equal(access.tier, null);
+  assert.equal(access.dwell, 'pending');
+  assert.equal(access.enabled, false);
+  assert.equal(chooseReading(book, new ReadingHistory(null), { kind: 'column', column: 'crossing' }).route, null);
+
+  // Brushing away before the dwell threshold breaks the spell.
   book.expose('crossing', false, 40);
-  assert.equal(columnAccess(book, 'crossing').tier, 'full');
+  access = columnAccess(book, 'crossing');
+  assert.equal(access.tier, null);
+  assert.equal(access.dwell, null);
+  assert.equal(access.action, 'reveal');
+
+  // Completing the continuous dwell for the current draft unlocks full.
+  assert.equal(book.qualifyColumn('crossing', READ_DWELL_MS), true);
+  assert.equal(book.qualifyColumn('crossing', READ_DWELL_MS + 1), false);
+  access = columnAccess(book, 'crossing');
+  assert.equal(access.tier, 'full');
+  assert.equal(access.dwell, 'ready');
+  assert.equal(access.enabled, true);
+  assert.equal(chooseReading(book, new ReadingHistory(null), { kind: 'column', column: 'crossing' }).route.tier, 'full');
+
   book.finish({ state: 'sealed', reason: 'short dispatch' });
   assert.equal(columnAccess(book, 'meadow').tier, 'digest');
   assert.equal(volumeAccess(book).ready, false);
   assert.deepEqual(volumeAccess(book).missing, ['meadow', 'pier']);
+});
+
+test('dwell tracker requires one continuous spell per draft and restarts after interruption', () => {
+  const dwell = new DwellTracker({ duration: 100 });
+  dwell.bind('crossing', 'tidal:column:crossing:A');
+
+  dwell.present('crossing', true, 0);
+  assert.deepEqual(dwell.advance(99), []);
+  assert.equal(dwell.qualified('crossing'), false);
+
+  // Left the window (or covered by the pocket digest) before the deadline.
+  assert.deepEqual(dwell.present('crossing', false, 60), { started: false, interrupted: true });
+  // Re-exposed: the partial spell is gone and timing restarts at 80.
+  assert.deepEqual(dwell.present('crossing', true, 80), { started: true, interrupted: false });
+  assert.deepEqual(dwell.advance(179), []);
+  assert.deepEqual(dwell.advance(180), ['crossing']);
+  assert.equal(dwell.qualified('crossing'), true);
+
+  // A later interruption does not revoke credit earned for this draft.
+  dwell.present('crossing', false, 300);
+  dwell.present('crossing', true, 320);
+  assert.deepEqual(dwell.advance(1000), []);
+  assert.equal(dwell.qualified('crossing'), true);
+});
+
+test('dwell tracker never carries credit from draft A to a replacement draft B at the same slot', () => {
+  const dwell = new DwellTracker({ duration: 1000 });
+  dwell.bind('crossing', 'tidal:crossing:draft-a');
+  dwell.present('crossing', true, 0);
+  assert.deepEqual(dwell.advance(1000), ['crossing']);
+  assert.equal(dwell.state('crossing').qualifiedAt, 1000);
+
+  // Same position, new manuscript (e.g. switching editions that share a slot).
+  assert.equal(dwell.bind('crossing', 'ridge:crossing:draft-b'), true);
+  assert.equal(dwell.qualified('crossing'), false);
+  const slot = dwell.state('crossing');
+  assert.equal(slot.token, 'ridge:crossing:draft-b');
+  assert.equal(slot.qualified, false);
+
+  dwell.present('crossing', true, 5000);
+  assert.deepEqual(dwell.advance(5999), []);
+  assert.deepEqual(dwell.advance(6000), ['crossing']);
+  assert.equal(dwell.state('crossing').qualifiedAt, 6000);
+});
+
+test('dwell tracker qualifies independent columns on their own continuous schedules', () => {
+  const dwell = new DwellTracker({ duration: 500 });
+  dwell.bind('a', 'a:1');
+  dwell.bind('b', 'b:1');
+  dwell.present('a', true, 0);
+  dwell.present('b', true, 100);
+  assert.deepEqual(dwell.advance(499), []);
+  assert.deepEqual(dwell.advance(500), ['a']);
+  assert.deepEqual(dwell.advance(599), []);
+  assert.deepEqual(dwell.advance(600), ['b']);
+});
+
+test('trace records dwell completion alongside exposure and visit milestones', () => {
+  let now = 10;
+  const trace = new DeliveryTrace(run, () => now);
+  trace.exposure('crossing', true, { sampledAt: 12 });
+  now = 10 + READ_DWELL_MS;
+  trace.dwell('crossing', READ_DWELL_MS);
+  trace.visit({ edition: edition.id, column: 'crossing', tier: 'full' });
+  const snapshot = trace.snapshot();
+  assert.equal(snapshot.dwells.length, 1);
+  assert.equal(snapshot.dwells[0].column, 'crossing');
+  assert.equal(snapshot.dwells[0].at, READ_DWELL_MS);
 });
 
 test('collected reading requires seal and all required exposures', () => {
@@ -112,6 +206,8 @@ test('reader replacement records only completed visits while continue uses prior
   arrive(book, 'meadow');
   book.expose('meadow', true, 20);
   book.expose('crossing', true, 20);
+  book.qualifyColumn('meadow', READ_DWELL_MS);
+  book.qualifyColumn('crossing', READ_DWELL_MS);
   const history = new ReadingHistory(null);
   const pending = [];
   const navigation = new ReaderNavigation({
